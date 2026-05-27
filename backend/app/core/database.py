@@ -1,23 +1,36 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
-
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker
+from sqlmodel import create_engine, Session, SQLModel
 from app.core.config import settings
 
-engine = create_engine(
-    settings.database_url,
-    connect_args={"check_same_thread": False},  # required for SQLite
+# --- Session Database (SQLite) ---
+sqlite_engine = create_engine(
+    settings.sqlite_url,
+    connect_args={"check_same_thread": False},  # Required for SQLite
 )
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+def init_db():
+    """Initialize SQLite database and create tables."""
+    SQLModel.metadata.create_all(sqlite_engine)
+
+def get_session_db():
+    """Dependency for SQLite session database."""
+    with Session(sqlite_engine) as session:
+        yield session
 
 
-class Base(DeclarativeBase):
-    pass
+# --- Analytical Database (PostgreSQL) ---
+postgres_engine = create_async_engine(
+    settings.postgres_url,
+    echo=settings.debug,
+)
 
+AsyncSessionLocal = sessionmaker(
+    postgres_engine, 
+    class_=AsyncSession, 
+    expire_on_commit=False
+)
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+async def get_analytic_db():
+    """Dependency for PostgreSQL analytical database."""
+    yield postgres_engine
